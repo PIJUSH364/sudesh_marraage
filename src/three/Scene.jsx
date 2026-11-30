@@ -3,7 +3,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { flapTexture, letterTexture, pocketTexture, sealTexture, stampTexture } from './textures.js';
 import { aim, aimOf, startTilt } from './tilt.js';
-import { bengaliFlowers } from './flowers.js';
+import { bengaliFlowers, marigoldGeometry } from './flowers.js';
 
 /* ---------- maths ---------- */
 const DIST = 9;
@@ -14,7 +14,6 @@ const ease = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const easeOut = t => 1 - Math.pow(1 - t, 3);
 const easeBack = t => 1 + 2.70158 * Math.pow(t - 1, 3) + 1.70158 * Math.pow(t - 1, 2);
 const lerp = THREE.MathUtils.lerp;
-const MARIGOLD = ['#E8650F', '#F28C1B', '#FFA42B', '#FFBE3D'];
 
 function useFontsReady() {
   const [ready, setReady] = useState(false);
@@ -110,49 +109,14 @@ function Alive({ position, rotation = [0, 0, 0], delay = 0, amp = 0.09, speed = 
 }
 
 /* ---------- the props ---------- */
-const RINGS = [
-  { n: 20, r: 0.4, h: 0, tilt: 0.25, s: [0.13, 0.075, 0.035] },
-  { n: 16, r: 0.31, h: 0.07, tilt: 0.55, s: [0.12, 0.07, 0.035] },
-  { n: 12, r: 0.21, h: 0.13, tilt: 0.85, s: [0.1, 0.065, 0.03] },
-  { n: 8, r: 0.11, h: 0.18, tilt: 1.1, s: [0.08, 0.055, 0.03] },
-];
-const PETALS_PER_MARIGOLD = RINGS.reduce((a, r) => a + r.n, 0);
-
-/** A marigold: four rings of ellipsoid petals forming a dome that faces the viewer. */
-function Marigold({ size = 1 }) {
-  const ref = useRef();
-  const geo = useMemo(() => new THREE.SphereGeometry(1, 10, 8), []);
-  useLayoutEffect(() => {
-    const d = new THREE.Object3D();
-    const col = new THREE.Color();
-    let i = 0;
-    RINGS.forEach((ring, k) => {
-      for (let j = 0; j < ring.n; j++) {
-        const a = (j / ring.n) * Math.PI * 2 + k * 0.3;
-        d.position.set(Math.cos(a) * ring.r, Math.sin(a) * ring.r, ring.h);
-        d.rotation.set(0, 0, a);
-        d.rotateY(-ring.tilt);
-        d.scale.set(...ring.s);
-        d.updateMatrix();
-        ref.current.setMatrixAt(i, d.matrix);
-        ref.current.setColorAt(i, col.set(MARIGOLD[k]).offsetHSL(0, 0, (Math.random() - 0.5) * 0.06));
-        i++;
-      }
-    });
-    ref.current.instanceMatrix.needsUpdate = true;
-    ref.current.instanceColor.needsUpdate = true;
-  }, []);
+/** A big organic marigold: a dome of frilled, curling petals (one mesh). */
+function Marigold({ px, seed = 1 }) {
+  const geo = useMemo(() => marigoldGeometry(seed, 2), [seed]);
   useEffect(() => () => geo.dispose(), [geo]);
   return (
-    <group scale={size}>
-      <instancedMesh ref={ref} args={[geo, undefined, PETALS_PER_MARIGOLD]} castShadow>
-        <meshStandardMaterial roughness={0.6} />
-      </instancedMesh>
-      <mesh position-z={0.2} scale={[0.07, 0.07, 0.04]}>
-        <sphereGeometry args={[1, 12, 10]} />
-        <meshStandardMaterial color="#C24E0A" roughness={0.7} />
-      </mesh>
-    </group>
+    <mesh geometry={geo} scale={px / 2 / geo.userData.radius} castShadow>
+      <meshPhysicalMaterial vertexColors side={THREE.DoubleSide} roughness={0.55} sheen={0.5} sheenRoughness={0.6} sheenColor="#fff0cc" />
+    </mesh>
   );
 }
 
@@ -437,7 +401,7 @@ function useFlowerMeshes(geos, count) {
   }, [geos, count]);
   const meshes = geos.map((g, k) => (
     <instancedMesh key={k} ref={el => (refs.current[k] = el)} args={[g, undefined, Math.max(1, slots.perType[k])]} frustumCulled={false} castShadow={false}>
-      <meshStandardMaterial vertexColors side={THREE.DoubleSide} roughness={0.55} />
+      <meshPhysicalMaterial vertexColors side={THREE.DoubleSide} roughness={0.5} sheen={0.6} sheenRoughness={0.5} sheenColor="#ffffff" />
     </instancedMesh>
   ));
   return { refs, slots: slots.slot, meshes };
@@ -606,7 +570,7 @@ function Desk({ open, onOpen, reduce, fontsReady }) {
 
       {L.marigolds.map((m, i) => (
         <Alive key={'m' + i} position={at(m.f, m.z)} delay={m.delay} spin={m.spin} clear={m.clear} open={open} reduce={reduce}>
-          <Marigold size={(m.px * upp) / 1.06} />
+          <Marigold px={m.px * upp} seed={i + 3} />
         </Alive>
       ))}
       {L.stamps.map((st, i) => (
