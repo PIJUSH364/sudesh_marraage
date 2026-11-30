@@ -3,6 +3,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { flapTexture, letterTexture, pocketTexture, sealTexture, stampTexture } from './textures.js';
 import { aim, aimOf, startTilt } from './tilt.js';
+import { bengaliFlowers } from './flowers.js';
 
 /* ---------- maths ---------- */
 const DIST = 9;
@@ -14,15 +15,6 @@ const easeOut = t => 1 - Math.pow(1 - t, 3);
 const easeBack = t => 1 + 2.70158 * Math.pow(t - 1, 3) + 1.70158 * Math.pow(t - 1, 2);
 const lerp = THREE.MathUtils.lerp;
 const MARIGOLD = ['#E8650F', '#F28C1B', '#FFA42B', '#FFBE3D'];
-
-/* A teardrop petal shared by the falling petals and the burst. */
-function petalGeometry() {
-  const s = new THREE.Shape();
-  s.moveTo(0, 0);
-  s.bezierCurveTo(0.06, 0.03, 0.06, 0.11, 0, 0.15);
-  s.bezierCurveTo(-0.06, 0.11, -0.06, 0.03, 0, 0);
-  return new THREE.ShapeGeometry(s, 6);
-}
 
 function useFontsReady() {
   const [ready, setReady] = useState(false);
@@ -431,85 +423,94 @@ function Envelope({ tex, open, onOpen, reduce }) {
   );
 }
 
-/* ---------- petals ---------- */
-/** A burst of marigold petals that bursts out of the envelope when the seal breaks. */
-function Burst({ active, reduce, geo, count = 90 }) {
-  const ref = useRef();
+/* ---------- Bengali flowers ---------- */
+// Particles are dealt round-robin across the flower types; each type is one instanced mesh.
+function useFlowerMeshes(geos, count) {
+  const refs = useRef([]);
+  const slots = useMemo(() => {
+    const perType = geos.map(() => 0);
+    const slot = Array.from({ length: count }, (_, i) => {
+      const type = i % geos.length;
+      return { type, index: perType[type]++ };
+    });
+    return { slot, perType };
+  }, [geos, count]);
+  const meshes = geos.map((g, k) => (
+    <instancedMesh key={k} ref={el => (refs.current[k] = el)} args={[g, undefined, Math.max(1, slots.perType[k])]} frustumCulled={false} castShadow={false}>
+      <meshStandardMaterial vertexColors side={THREE.DoubleSide} roughness={0.55} />
+    </instancedMesh>
+  ));
+  return { refs, slots: slots.slot, meshes };
+}
+
+/** A shower of flowers that bursts out of the envelope when the seal breaks. */
+function Burst({ active, reduce, geos, count = 70 }) {
+  const group = useRef();
   const start = useRef(null);
+  const { refs, slots, meshes } = useFlowerMeshes(geos, count);
   const parts = useMemo(
     () =>
       Array.from({ length: count }, () => ({
         vx: (Math.random() - 0.5) * 6,
         vy: 2 + Math.random() * 4,
         vz: 0.8 + Math.random() * 3,
-        s: 0.8 + Math.random() * 1.1,
+        s: 0.9 + Math.random() * 0.8,
         rx: Math.random() * 6,
         ry: Math.random() * 6,
-        w: 2 + Math.random() * 6,
+        w: 2 + Math.random() * 5,
       })),
     [count]
   );
-  useLayoutEffect(() => {
-    const col = new THREE.Color();
-    for (let i = 0; i < count; i++) ref.current.setColorAt(i, col.set(i % 7 === 0 ? '#FFFDF5' : MARIGOLD[i % 4]));
-    ref.current.instanceColor.needsUpdate = true;
-  }, [count]);
   const d = useMemo(() => new THREE.Object3D(), []);
   useFrame(state => {
-    const m = ref.current;
     if (!active || reduce) {
-      m.visible = false;
+      group.current.visible = false;
       return;
     }
     if (start.current === null) start.current = state.clock.elapsedTime;
     const t = state.clock.elapsedTime - start.current - 0.3;
-    if (t < 0 || t > 3.4) {
-      m.visible = false;
+    if (t < 0 || t > 3.6) {
+      group.current.visible = false;
       return;
     }
-    m.visible = true;
-    const fade = t > 2.6 ? Math.max(0, 1 - (t - 2.6) / 0.8) : 1;
+    group.current.visible = true;
+    const fade = t > 2.8 ? Math.max(0, 1 - (t - 2.8) / 0.8) : 1;
     parts.forEach((p, i) => {
       d.position.set(p.vx * t, p.vy * t - 2.4 * t * t, p.vz * t);
-      d.rotation.set(p.rx + t * p.w, p.ry + t * p.w * 0.7, 0);
+      d.rotation.set(p.rx + t * p.w * 0.5, p.ry + t * p.w * 0.35, t * p.w);
       d.scale.setScalar(p.s * fade);
       d.updateMatrix();
-      m.setMatrixAt(i, d.matrix);
+      const { type, index } = slots[i];
+      refs.current[type]?.setMatrixAt(index, d.matrix);
     });
-    m.instanceMatrix.needsUpdate = true;
+    refs.current.forEach(m => m && (m.instanceMatrix.needsUpdate = true));
   });
   return (
-    <instancedMesh ref={ref} args={[geo, undefined, count]} frustumCulled={false} visible={false}>
-      <meshStandardMaterial side={THREE.DoubleSide} roughness={0.6} />
-    </instancedMesh>
+    <group ref={group} visible={false}>
+      {meshes}
+    </group>
   );
 }
 
-/** Petals drifting down through the whole page, always around the camera. */
-function FallingPetals({ geo, count, reduce }) {
-  const ref = useRef();
+/** Flowers drifting down through the whole page, spinning as they fall, always around the camera. */
+function FallingFlowers({ geos, count, reduce }) {
   const { size } = useThree();
   const range = VIS_H * 1.5;
+  const { refs, slots, meshes } = useFlowerMeshes(geos, count);
   const parts = useMemo(
     () =>
       Array.from({ length: count }, () => ({
         fx: Math.random() - 0.5,
         y: (Math.random() - 0.5) * range,
         z: -0.5 + Math.random() * 4,
-        s: 0.7 + Math.random() * 0.9,
-        v: 0.25 + Math.random() * 0.35,
-        rx: Math.random() * 6,
-        ry: Math.random() * 6,
-        w: 0.5 + Math.random() * 1.4,
+        s: 0.8 + Math.random() * 0.6,
+        v: 0.22 + Math.random() * 0.3,
+        rz: Math.random() * 6,
+        w: 0.6 + Math.random() * 1.2,
         ph: Math.random() * 6,
       })),
     [count, range]
   );
-  useLayoutEffect(() => {
-    const col = new THREE.Color();
-    for (let i = 0; i < count; i++) ref.current.setColorAt(i, col.set(i % 5 === 0 ? '#FFFDF5' : MARIGOLD[i % 4]));
-    ref.current.instanceColor.needsUpdate = true;
-  }, [count]);
   const d = useMemo(() => new THREE.Object3D(), []);
   useFrame((state, delta) => {
     const dt = reduce ? 0 : Math.min(delta, 0.05);
@@ -518,23 +519,21 @@ function FallingPetals({ geo, count, reduce }) {
     const visW = VIS_H * (size.width / size.height);
     parts.forEach((p, i) => {
       p.y -= p.v * dt;
-      let rel = p.y - lookY;
+      const rel = p.y - lookY;
       if (rel < -range / 2) p.y += range;
       else if (rel > range / 2) p.y -= range;
       const persp = (DIST - p.z) / DIST;
       d.position.set(p.fx * visW * 1.15 * persp + Math.sin(t * p.w + p.ph) * 0.18, p.y, p.z);
-      d.rotation.set(p.rx + t * p.w, p.ry + t * p.w * 0.7, Math.sin(t + p.ph));
+      // flowers twirl like a helicopter as they fall and rock gently
+      d.rotation.set(0.5 * Math.sin(t * p.w + p.ph), 0.5 * Math.cos(t * p.w * 0.8 + p.ph), p.rz + t * p.w);
       d.scale.setScalar(p.s);
       d.updateMatrix();
-      ref.current.setMatrixAt(i, d.matrix);
+      const { type, index } = slots[i];
+      refs.current[type]?.setMatrixAt(index, d.matrix);
     });
-    ref.current.instanceMatrix.needsUpdate = true;
+    refs.current.forEach(m => m && (m.instanceMatrix.needsUpdate = true));
   });
-  return (
-    <instancedMesh ref={ref} args={[geo, undefined, count]} frustumCulled={false}>
-      <meshStandardMaterial side={THREE.DoubleSide} roughness={0.6} />
-    </instancedMesh>
-  );
+  return <group>{meshes}</group>;
 }
 
 /* ---------- the desk ---------- */
@@ -550,7 +549,7 @@ const PHONE = {
   stamps: [{ f: [0.42, 0.14], z: 0.4, px: 52, rot: -0.2, delay: 0.9, clear: true }],
   jasmine: null,
   taxiY: 0.8,
-  petals: 22,
+  flowers: 21,
 };
 const WIDE = {
   envY: 0.02,
@@ -566,7 +565,7 @@ const WIDE = {
   ],
   jasmine: { f: [0.36, 0.12], z: 0.9, px: 140, delay: 1.2, clear: true },
   taxiY: 0.79,
-  petals: 36,
+  flowers: 33,
 };
 
 function Desk({ open, onOpen, reduce, fontsReady }) {
@@ -587,8 +586,8 @@ function Desk({ open, onOpen, reduce, fontsReady }) {
     [fontsReady] // eslint-disable-line react-hooks/exhaustive-deps
   );
   useEffect(() => () => Object.values(tex).forEach(t => t.dispose()), [tex]);
-  const petal = useMemo(petalGeometry, []);
-  useEffect(() => () => petal.dispose(), [petal]);
+  const flowers = useMemo(bengaliFlowers, []);
+  useEffect(() => () => flowers.forEach(g => g.dispose()), [flowers]);
 
   return (
     <>
@@ -601,7 +600,7 @@ function Desk({ open, onOpen, reduce, fontsReady }) {
       <group position={[0, VIS_H * L.envY, 0]} scale={envScale}>
         <Envelope tex={tex} open={open} onOpen={onOpen} reduce={reduce} />
         <group position={[0, 0.3, 0.3]}>
-          <Burst active={open} reduce={reduce} geo={petal} />
+          <Burst active={open} reduce={reduce} geos={flowers} />
         </group>
       </group>
 
@@ -624,7 +623,7 @@ function Desk({ open, onOpen, reduce, fontsReady }) {
       )}
       <DrivingTaxi y={at([0.5, L.taxiY], 0.9)[1]} z={0.9} scale={(150 * upp) / 1.5} visW={visW} reduce={reduce} />
 
-      <FallingPetals geo={petal} count={L.petals} reduce={reduce} />
+      <FallingFlowers geos={flowers} count={L.flowers} reduce={reduce} />
     </>
   );
 }
