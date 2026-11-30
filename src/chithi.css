@@ -1,9 +1,9 @@
 /*
 VOICE: nostalgic, personal, gently playful.
-IDEA: a hand-delivered Kolkata letter — envelope, wax seal, stamps, a tram ticket.
+IDEA: a hand-delivered Kolkata letter — envelope, wax seal, stamps, a yellow taxi, in real 3D.
 PICTURE: a 3D envelope on a writing desk with a yellow taxi, Howrah-bridge stamps and marigolds floating in depth.
 COLOUR and TYPE: sepia desk, cream paper, wax red, ink brown, tram green, taxi yellow. Great Vibes + Cormorant + Special Elite.
-LAYOUT: envelope hero, then the letter, postcards for events, and a tram-ticket RSVP.
+LAYOUT: WebGL envelope hero, then the letter, postcards for events, and the venue map.
 */
 :root{color-scheme:light;--desk:#E6D5B8;--paper:#FBF5E6;--wax:#9E1B1B;--ink:#3B2414;--tram:#CFE3C3;--taxi:#F2B705;--muted:#7A5B43}
 *{box-sizing:border-box;min-width:0}
@@ -59,28 +59,43 @@ main{max-width:620px;margin:0 auto;padding:30px 16px 40px;display:grid;gap:34px}
 @media(max-width:560px){.post{grid-template-columns:1fr}}
 .venue{background:var(--paper);padding:22px;box-shadow:0 10px 24px rgba(60,35,15,.18);display:grid;gap:10px;justify-items:center;text-align:center}
 .venue svg{width:100%;max-width:440px}
-/* tram ticket */
-.ticket{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 92px;background:var(--tram);border-radius:8px;box-shadow:0 12px 26px rgba(30,50,30,.22)}
-.ticket .main{padding:22px 20px;display:grid;gap:10px}
-.ticket .k{font:600 10px/1.2 Inter;letter-spacing:.14em;color:#2F4A2E}
-.stub{border-left:2px dashed rgba(47,74,46,.6);display:grid;place-content:center;text-align:center;padding:10px;touch-action:none;cursor:grab;transition:transform .9s cubic-bezier(.4,.1,.3,1),opacity .9s;background:var(--tram);border-radius:0 8px 8px 0;user-select:none}
-.stub b{font:400 28px "Special Elite";color:#1F331E}.stub small{font:600 9px/1.3 Inter;letter-spacing:.1em;color:var(--wax)}
-.stub.torn{transform:translate(40px,120px) rotate(28deg);opacity:0}
-.rsvp{display:grid;gap:12px}
-.f{display:grid;gap:6px;font:500 13px/1.2 Inter;color:#2F4A2E}
-input[type=text],textarea{width:100%;font:400 16px "Special Elite";color:#1F331E;background:rgba(255,255,255,.55);border:1.5px solid rgba(47,74,46,.5);border-radius:6px;padding:11px 12px;min-height:48px}
-textarea{min-height:76px;resize:vertical}
-.choice{display:grid;grid-template-columns:1fr 1fr;gap:8px}.choice input{position:absolute;opacity:0}
-.choice label{display:grid;place-content:center;min-height:50px;border:1.5px solid rgba(47,74,46,.5);border-radius:6px;cursor:pointer;font:600 13px Inter;text-align:center;padding:6px;background:rgba(255,255,255,.4)}
-.choice input:checked+label{background:#2F4A2E;color:var(--tram)}.choice input:focus-visible+label{outline:3px solid var(--wax)}
-.stepper{display:flex;align-items:center;border:1.5px solid rgba(47,74,46,.5);border-radius:6px;width:max-content;background:rgba(255,255,255,.4)}
-.stepper button{width:46px;height:46px;border:0;background:none;font:600 20px Inter;cursor:pointer;color:#1F331E}
-.stepper output{min-width:40px;text-align:center;font:20px "Special Elite"}
-.err{color:var(--wax);font:500 13px Inter;min-height:1em}
-.done{display:grid;gap:10px}.done-t{font:30px "Tiro Bangla";color:var(--wax)}
-.done pre{white-space:pre-wrap;background:rgba(255,255,255,.55);border-radius:6px;padding:12px;font:400 14px/1.5 "Special Elite";margin:0}
-.link{background:none;border:0;text-decoration:underline;font:500 13px Inter;min-height:44px;cursor:pointer;justify-self:start}
 .rv{opacity:0;transform:translateY(40px) rotate(-2deg);transition:opacity .9s,transform .9s}.rv.in{opacity:1;transform:none}
 .sheet.rv.in{transform:rotate(-.6deg)}
 footer{text-align:center;padding:10px 20px 60px;display:grid;gap:6px}
 @media (prefers-reduced-motion:reduce){.rv{opacity:1;transform:none}.env,.flap,.letter{transition:none}}
+
+/* ---------- 3D layer and motion ---------- */
+.stage3d{position:fixed;inset:0;z-index:0;pointer-events:none;opacity:0;transition:opacity 1.4s ease}
+.stage3d.ready{opacity:1}
+.hero,main,footer{position:relative;z-index:1}
+/* 3D flips swing past the edges mid-animation; never let that widen the page on phones */
+@media (max-width:1100px){main{overflow-x:clip}}
+.hero.is3d{perspective:none}
+.hero-t{animation:rise 1s cubic-bezier(.2,.8,.2,1) 1.8s backwards}
+@keyframes rise{from{opacity:0;transform:translateY(26px)}}
+.hint-btn{background:none;border:0;font:inherit;font-size:18px;font-style:italic;color:var(--muted);cursor:pointer;min-height:44px;padding:6px 16px;border-radius:99px;animation:nudge 2.4s ease-in-out infinite}
+.hint-btn:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+@keyframes nudge{50%{transform:translateY(-5px)}}
+.postmark{animation:thump .8s cubic-bezier(.3,1.5,.5,1) 2.2s backwards}
+@keyframes thump{from{opacity:0;transform:rotate(-12deg) scale(2.2)}}
+/* the letter rises out of the page, then the polaroids drop in and spin */
+.sheet.rv{transform:perspective(1200px) translateY(90px) rotateX(-32deg) rotate(-.6deg);transform-origin:50% 100%;transition:opacity 1s,transform 1.4s cubic-bezier(.2,.8,.2,1)}
+.sheet.rv.in{transform:perspective(1200px) rotate(-.6deg)}
+.sheet .pol{transition:transform 1.1s cubic-bezier(.2,1.5,.4,1) .7s,opacity .6s .7s}
+.sheet .pol:last-child{transition-delay:.9s}
+.sheet.rv:not(.in) .pol{opacity:0;transform:translateY(-80px) rotateY(100deg) rotate(14deg)}
+/* postcards flip open like doors */
+.post .card.rv{transform:perspective(1000px) rotateY(-110deg);transform-origin:0 50%;opacity:0;transition:transform 1.2s cubic-bezier(.2,.9,.25,1.1),opacity .4s}
+.post .card.rv:nth-child(2){transform:perspective(1000px) rotateY(110deg);transform-origin:100% 50%;transition-delay:.2s}
+.post .card.rv.in{opacity:1}
+/* cards lean toward the pointer */
+[data-tilt].in{transform:perspective(900px) rotateX(var(--ty,0deg)) rotateY(var(--tx,0deg))!important}
+[data-tilt].in.tilting{transition:transform .15s linear!important}
+/* the map lies down in 3D and the pin bounces on it */
+.venue .map3d{position:relative;width:100%;max-width:440px;margin:-10px 0 -26px}
+.venue .map3d>svg:first-child{display:block;width:100%;max-width:none;transform:perspective(800px) rotateX(50deg) rotateZ(-6deg) scale(.96);transform-origin:50% 60%;transition:transform 1.6s cubic-bezier(.2,.8,.2,1) .3s;border-radius:6px;box-shadow:0 34px 30px -14px rgba(60,35,15,.35)}
+.venue.rv:not(.in) .map3d>svg:first-child{transform:perspective(800px) rotateX(85deg) rotateZ(-40deg) scale(.6)}
+.venue .pin3d{position:absolute;left:52%;top:50%;width:34px;max-width:none;transform:translate(-50%,-100%);filter:drop-shadow(0 6px 4px rgba(60,10,10,.35));animation:bounce 1.6s cubic-bezier(.3,0,.3,1) infinite;transition:opacity .4s 1.4s}
+.venue.rv:not(.in) .pin3d{opacity:0}
+@keyframes bounce{0%,100%{transform:translate(-50%,-100%)}50%{transform:translate(-50%,-150%)}}
+@media (prefers-reduced-motion:reduce){.hint-btn,.venue .pin3d,.postmark,.hero-t{animation:none}.sheet .pol,.post .card.rv,.venue .map3d>svg:first-child{transition:none}}

@@ -1,11 +1,23 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import './chithi.css';
 import sudesh from './assets/sudesh.jpg';
 import rini from './assets/rini.jpg';
 import { CAL, Cd, MAPS, REDUCE, ext, useReveal } from './shared/invite.jsx';
-import Rsvp from './shared/Rsvp.jsx';
 
-/* desk props, as constant SVG strings */
+// The WebGL desk (three.js) loads as its own chunk so the text appears instantly.
+const Scene3D = lazy(() => import('./three/Scene.jsx'));
+
+function hasWebGL2() {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return !!gl;
+  } catch {
+    return false;
+  }
+}
+
+/* desk props for the no-WebGL fallback and the postcards, as constant SVG strings */
 const STAMP = `<rect width="62" height="74" fill="#F2E3C6"/>${Array.from({ length: 8 }, (_, i) => `<circle cx="${4 + i * 7.7}" cy="0" r="2.6" fill="#E6D5B8"/><circle cx="${4 + i * 7.7}" cy="74" r="2.6" fill="#E6D5B8"/>`).join('')}${Array.from({ length: 9 }, (_, i) => `<circle cx="0" cy="${5 + i * 8}" r="2.6" fill="#E6D5B8"/><circle cx="62" cy="${5 + i * 8}" r="2.6" fill="#E6D5B8"/>`).join('')}<rect x="7" y="7" width="48" height="60" fill="none" stroke="#9E1B1B" stroke-width="1.2"/><path d="M12,50 L50,50 M14,50 L22,30 L31,44 L40,30 L48,50 M22,30 L40,30 M18,40 L44,40" stroke="#3B2414" stroke-width="1.4" fill="none"/><text x="31" y="21" text-anchor="middle" font-family="Inter" font-size="7" font-weight="600" fill="#9E1B1B">INDIA ₹13</text><text x="31" y="61" text-anchor="middle" font-family="Inter" font-size="5.5" fill="#3B2414">HOWRAH</text>`;
 const TAXI = `<svg viewBox="0 0 160 80" width="150"><path d="M10,52 C10,40 20,36 34,34 L50,16 C54,12 60,10 70,10 L104,10 C114,10 120,14 124,20 L136,34 C148,36 152,42 152,52 L152,60 L10,60Z" fill="#F2B705" stroke="#2A1C10" stroke-width="2.5"/><path d="M56,18 L52,34 L84,34 L84,16 L66,16Z M90,16 L90,34 L126,34 L116,20 C114,17 110,16 104,16Z" fill="#BFD7E0" stroke="#2A1C10" stroke-width="2"/><rect x="10" y="44" width="142" height="5" fill="#2A1C10"/><circle cx="40" cy="62" r="13" fill="#2A1C10"/><circle cx="40" cy="62" r="5" fill="#BBB"/><circle cx="124" cy="62" r="13" fill="#2A1C10"/><circle cx="124" cy="62" r="5" fill="#BBB"/><rect x="72" y="4" width="20" height="7" rx="2" fill="#2A1C10"/><text x="82" y="10" font-size="5" fill="#F2B705" text-anchor="middle" font-family="Inter">TAXI</text></svg>`;
 const marigold = s =>
@@ -28,74 +40,108 @@ const PROPS = [
 
 const Stamp = props => <svg viewBox="0 0 62 74" aria-hidden="true" dangerouslySetInnerHTML={{ __html: STAMP }} {...props} />;
 
-export default function Chithi() {
-  const root = useRef(null);
+/** CSS 3D envelope, used only when the device has no WebGL. */
+function CssDesk({ open, onOpen }) {
   const props = useRef(null);
   const env = useRef(null);
-  const form = useRef(null);
-  const drag = useRef(null);
-  const scrollTimer = useRef(0);
-  const opened = useRef(false);
-  const [open, setOpen] = useState(false);
-  const [hint, setHint] = useState('Tap the wax seal to open');
-  const [torn, setTorn] = useState(false);
-  const [admit, setAdmit] = useState(2);
-  useReveal(root);
-
-  /* props drift and the envelope tilts toward the pointer */
   useEffect(() => {
     if (REDUCE) return;
-    const box = props.current;
-    const e3 = env.current;
     const onMove = e => {
       const x = e.clientX / innerWidth - 0.5;
       const y = e.clientY / innerHeight - 0.5;
-      box.querySelectorAll('.prop').forEach(p => {
+      props.current?.querySelectorAll('.prop').forEach(p => {
         const d = +p.dataset.d;
         p.style.transform = `translate(${x * d}px,${y * d}px) rotate(${p.dataset.r}deg)`;
       });
-      e3.style.transform = e3.classList.contains('open')
-        ? `rotateY(${x * 8}deg) rotateX(${-y * 8}deg)`
-        : `rotateX(${14 - y * 10}deg) rotateY(${x * 12}deg) rotateZ(-2deg)`;
+      const e3 = env.current;
+      if (e3)
+        e3.style.transform = e3.classList.contains('open')
+          ? `rotateY(${x * 8}deg) rotateX(${-y * 8}deg)`
+          : `rotateX(${14 - y * 10}deg) rotateY(${x * 12}deg) rotateZ(-2deg)`;
     };
     addEventListener('pointermove', onMove, { passive: true });
     return () => removeEventListener('pointermove', onMove);
   }, []);
+  return (
+    <>
+      <div id="props" ref={props} aria-hidden="true">
+        {PROPS.map(([html, left, top, r, d], i) => (
+          <div key={i} className="prop" data-r={r} data-d={d} style={{ left, top, transform: `rotate(${r}deg)` }} dangerouslySetInnerHTML={{ __html: html }} />
+        ))}
+      </div>
+      <div className={open ? 'env open' : 'env'} id="env" ref={env} onClick={onOpen}>
+        <div className="env-back" />
+        <div className="letter">
+          <p className="bn" style={{ color: 'var(--wax)' }}>শুভ প্রীতিভোজ</p>
+          <p className="gv">Sudesh &amp; Rini</p>
+          <p className="tw" style={{ fontSize: 13 }}>SUN · 13 DEC 2026 · 7 PM</p>
+        </div>
+        <div className="env-front" />
+        <div className="flap" />
+        <button className="seal" id="seal" type="button" aria-label="Break the seal to open the letter">
+          সু-রি
+        </button>
+      </div>
+    </>
+  );
+}
+
+export default function Chithi() {
+  const root = useRef(null);
+  const scrollTimer = useRef(0);
+  const opened = useRef(false);
+  const [gl2] = useState(hasWebGL2);
+  const [open, setOpen] = useState(false);
+  useReveal(root);
+
   useEffect(() => () => clearTimeout(scrollTimer.current), []);
 
-  // The whole closed envelope is the tap target: on touch screens a tap on the
-  // seal can hit-test to the envelope front inside the 3D scene.
+  /* cards lean toward the pointer in 3D */
+  useEffect(() => {
+    if (REDUCE || !matchMedia('(hover: hover)').matches) return;
+    const offs = [...root.current.querySelectorAll('[data-tilt]')].map(el => {
+      const move = e => {
+        const r = el.getBoundingClientRect();
+        const x = (e.clientX - r.left) / r.width - 0.5;
+        const y = (e.clientY - r.top) / r.height - 0.5;
+        el.classList.add('tilting');
+        el.style.setProperty('--tx', `${x * 16}deg`);
+        el.style.setProperty('--ty', `${-y * 14}deg`);
+      };
+      const leave = () => {
+        el.classList.remove('tilting');
+        el.style.setProperty('--tx', '0deg');
+        el.style.setProperty('--ty', '0deg');
+      };
+      el.addEventListener('pointermove', move);
+      el.addEventListener('pointerleave', leave);
+      return () => {
+        el.removeEventListener('pointermove', move);
+        el.removeEventListener('pointerleave', leave);
+      };
+    });
+    return () => offs.forEach(off => off());
+  }, []);
+
+  // Tapping anywhere on the closed envelope opens it, then the page glides to the letter.
   const breakSeal = () => {
     if (opened.current) return;
     opened.current = true;
     setOpen(true);
-    setHint('Scroll down to read the letter ↓');
     scrollTimer.current = setTimeout(
       () => document.getElementById('letter')?.scrollIntoView({ behavior: REDUCE ? 'auto' : 'smooth' }),
-      2400
+      gl2 ? 3200 : 2400
     );
-  };
-
-  /* tear the tram-ticket stub to the right to send the RSVP */
-  const stubDown = e => {
-    drag.current = e.clientX;
-    e.currentTarget.setPointerCapture(e.pointerId);
-  };
-  const stubMove = e => {
-    if (drag.current == null) return;
-    const dx = Math.max(0, e.clientX - drag.current);
-    e.currentTarget.style.transform = `translateX(${dx}px) rotate(${dx / 6}deg)`;
-  };
-  const stubUp = e => {
-    const dx = e.clientX - (drag.current ?? e.clientX);
-    drag.current = null;
-    e.currentTarget.style.transform = '';
-    if (dx > 50) form.current?.requestSubmit();
   };
 
   return (
     <div ref={root}>
-      <header className="hero" id="hero">
+      {gl2 && (
+        <Suspense fallback={null}>
+          <Scene3D open={open} onOpen={breakSeal} reduce={REDUCE} />
+        </Suspense>
+      )}
+      <header className={gl2 ? 'hero is3d' : 'hero'} id="hero">
         <div className="postmark" aria-label="Countdown postmark">
           <small>SONARPUR · 13·XII·26</small>
           <b>
@@ -105,27 +151,12 @@ export default function Chithi() {
             <Cd u="m" />m <Cd u="s" />s TO GO
           </small>
         </div>
-        <div id="props" ref={props} aria-hidden="true">
-          {PROPS.map(([html, left, top, r, d], i) => (
-            <div key={i} className="prop" data-r={r} data-d={d} style={{ left, top, transform: `rotate(${r}deg)` }} dangerouslySetInnerHTML={{ __html: html }} />
-          ))}
-        </div>
-        <div className={open ? 'env open' : 'env'} id="env" ref={env} onClick={breakSeal}>
-          <div className="env-back" />
-          <div className="letter">
-            <p className="bn" style={{ color: 'var(--wax)' }}>শুভ প্রীতিভোজ</p>
-            <p className="gv">Sudesh &amp; Rini</p>
-            <p className="tw" style={{ fontSize: 13 }}>SUN · 13 DEC 2026 · 7 PM</p>
-          </div>
-          <div className="env-front" />
-          <div className="flap" />
-          <button className="seal" id="seal" type="button" aria-label="Break the seal to open the letter">
-            সু-রি
-          </button>
-        </div>
+        {!gl2 && <CssDesk open={open} onOpen={breakSeal} />}
         <div className="hero-t">
           <p className="bn">আপনার জন্য একটি চিঠি</p>
-          <p className="hint" id="hint">{hint}</p>
+          <button className="hint hint-btn" id="hint" type="button" onClick={breakSeal}>
+            {open ? 'Scroll down to read the letter ↓' : 'Tap the wax seal to open'}
+          </button>
         </div>
       </header>
 
@@ -158,14 +189,14 @@ export default function Chithi() {
         </article>
 
         <section className="post">
-          <article className="card rv">
+          <article className="card rv" data-tilt>
             <Stamp className="stamp" />
             <p className="k">POSTCARD · THE WEDDING</p>
             <p className="bn">শুভবিবাহ</p>
             <p className="d">Friday, 11 December 2026</p>
             <p className="bn" style={{ fontSize: 15, color: 'var(--ink)' }}>২৪শে অগ্রহায়ণ, ১৪৩৩</p>
           </article>
-          <article className="card inland rv">
+          <article className="card inland rv" data-tilt>
             <Stamp className="stamp" />
             <p className="k">INLAND LETTER · YOU ARE INVITED</p>
             <p className="bn">প্রীতিভোজ</p>
@@ -175,52 +206,28 @@ export default function Chithi() {
           </article>
         </section>
 
-        <section className="venue rv">
+        <section className="venue rv" data-tilt>
           <p className="k" style={{ font: '600 10px Inter', letterSpacing: '.16em', color: 'var(--muted)' }}>THE ADDRESS</p>
-          <svg viewBox="0 0 320 170" aria-label="Illustrated map">
-            <rect width="320" height="170" rx="6" fill="#F3E7CF" />
-            <path d="M-10,120 C70,96 150,146 330,86" stroke="#D9C39C" strokeWidth="16" fill="none" />
-            <path d="M-10,120 C70,96 150,146 330,86" stroke="#fff" strokeDasharray="6 6" fill="none" />
-            <path d="M112,-5 L150,175" stroke="#E3D2B2" strokeWidth="8" />
-            <g transform="translate(166,78)">
-              <circle r="24" fill="#9E1B1B" opacity=".14" />
+          <div className="map3d">
+            <svg viewBox="0 0 320 170" aria-label="Illustrated map of Amantran Complex, Carshed Road">
+              <rect width="320" height="170" rx="6" fill="#F3E7CF" />
+              <path d="M-10,120 C70,96 150,146 330,86" stroke="#D9C39C" strokeWidth="16" fill="none" />
+              <path d="M-10,120 C70,96 150,146 330,86" stroke="#fff" strokeDasharray="6 6" fill="none" />
+              <path d="M112,-5 L150,175" stroke="#E3D2B2" strokeWidth="8" />
+              <circle cx="166" cy="78" r="24" fill="#9E1B1B" opacity=".14" />
+              <circle cx="166" cy="78" r="6" fill="#9E1B1B" opacity=".5" />
+              <text x="190" y="66" fontFamily="Cormorant Garamond" fontWeight="600" fontSize="14" fill="#3B2414">Amantran Complex</text>
+              <text x="200" y="128" fontFamily="Inter" fontSize="8" fill="#7A5B43" transform="rotate(-9 200 128)">CARSHED ROAD</text>
+            </svg>
+            <svg className="pin3d" viewBox="-16 -44 32 46" aria-hidden="true">
               <path d="M0,0 C-12,-14 -14,-21 -14,-26 A14,14 0 1 1 14,-26 C14,-21 12,-14 0,0Z" fill="#9E1B1B" />
               <circle cy="-26" r="5" fill="#FBF5E6" />
-            </g>
-            <text x="186" y="62" fontFamily="Cormorant Garamond" fontWeight="600" fontSize="14" fill="#3B2414">Amantran Complex</text>
-          </svg>
+            </svg>
+          </div>
           <p style={{ fontWeight: 600, fontSize: 22 }}>Amantran Complex</p>
           <p>Carshed Road, Kamrabad, Sonarpur, Kolkata 700150</p>
           <p className="bn" style={{ fontSize: 15, color: 'var(--muted)' }}>আমন্ত্রণ কমপ্লেক্স, কারশেড রোড, কামরাবাদ, সোনারপুর</p>
           <a className="btn" href={MAPS} {...ext}>Get directions</a>
-        </section>
-
-        <section className="ticket rv" id="rsvp" aria-label="RSVP tram ticket">
-          <div className="main">
-            <p className="k">CALCUTTA TRAMWAYS · No. 131226 · RSVP</p>
-            <p style={{ fontWeight: 600, fontSize: 22, lineHeight: 1.2 }}>Will you ride with us to the reception?</p>
-            <Rsvp formRef={form} onGuests={setAdmit} onDone={() => setTorn(true)} onEdit={() => setTorn(false)} />
-          </div>
-          <div
-            className={torn ? 'stub torn' : 'stub'}
-            id="stub"
-            title="Drag to tear"
-            onPointerDown={stubDown}
-            onPointerMove={stubMove}
-            onPointerUp={stubUp}
-            onPointerCancel={e => {
-              drag.current = null;
-              e.currentTarget.style.transform = '';
-            }}
-          >
-            <small>ADMIT</small>
-            <b id="stubN">{admit}</b>
-            <small>
-              TEAR TO
-              <br />
-              CONFIRM ✂
-            </small>
-          </div>
         </section>
       </main>
       <footer>
