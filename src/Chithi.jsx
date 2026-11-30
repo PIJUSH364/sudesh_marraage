@@ -143,7 +143,9 @@ export default function Chithi() {
       )}
       <header className={gl2 ? 'hero is3d' : 'hero'} id="hero">
         <div className="postmark" aria-label="Countdown postmark">
-          <small>SONARPUR · 13·XII·26</small>
+          <small>
+            SONARPUR<span className="pm-date"> · 13·XII·26</span>
+          </small>
           <b>
             <Cd u="d" />d <Cd u="h" />h
           </b>
@@ -164,26 +166,26 @@ export default function Chithi() {
         <article className="sheet rv" id="letter">
           <div className="head">
             <p className="bn salute">সবিনয় নিবেদন,</p>
-            <Stamp className="stamp" style={{ position: 'static', width: 64 }} />
+            <Stamp className="stamp-inline" />
           </div>
           <p className="bn body">
             প্রজাপতি ঋষির আশীর্বাদে আগামী ২৪শে অগ্রহায়ণ, ১৪৩৩ (ইং ১১ই ডিসেম্বর, ২০২৬) শুক্রবার আমাদের পুত্র কল্যাণীয় সুদেশ-এর সহিত সুভাষগ্রাম নিবাসী শ্রী নির্মল চন্দ্র বিশ্বাস ও শ্রীমতী কনিকা বিশ্বাস-এর কন্যা কল্যাণীয়া রিনি-র শুভ পরিণয় সুসম্পন্ন হইবে। তদুপলক্ষে আগামী ২৬শে অগ্রহায়ণ (ইং ১৩ই ডিসেম্বর) রবিবার সন্ধ্যায় প্রীতিভোজ অনুষ্ঠানে উপস্থিত থাকিয়া নবদম্পতিকে আশীর্বাদ করিয়া বাধিত করিবেন।
           </p>
           <div className="pols">
-            <figure className="pol" style={{ margin: 0 }}>
+            <figure className="pol">
               <img src={sudesh} alt="Sudesh" />
               <figcaption className="gv">Sudesh</figcaption>
             </figure>
-            <figure className="pol" style={{ margin: 0 }}>
+            <figure className="pol">
               <img src={rini} alt="Rini" />
               <figcaption className="gv">Rini</figcaption>
             </figure>
           </div>
-          <p style={{ fontStyle: 'italic', color: 'var(--muted)' }}>
+          <p className="note">
             With the blessings of Prajapati, Mr Jadab Chandra Ray Mandal &amp; Mrs Ratna Ray Mandal invite you to the reception of their son Sudesh and Rini.
           </p>
           <div className="sign">
-            <p className="bn" style={{ fontSize: 15 }}>ইতি — বিনীত</p>
+            <p className="bn">ইতি — বিনীত</p>
             <p className="gv">Jadab &amp; Ratna Ray Mandal</p>
           </div>
         </article>
@@ -194,20 +196,20 @@ export default function Chithi() {
             <p className="k">POSTCARD · THE WEDDING</p>
             <p className="bn">শুভবিবাহ</p>
             <p className="d">Friday, 11 December 2026</p>
-            <p className="bn" style={{ fontSize: 15, color: 'var(--ink)' }}>২৪শে অগ্রহায়ণ, ১৪৩৩</p>
+            <p className="bn sub">২৪শে অগ্রহায়ণ, ১৪৩৩</p>
           </article>
           <article className="card inland rv" data-tilt>
             <Stamp className="stamp" />
             <p className="k">INLAND LETTER · YOU ARE INVITED</p>
             <p className="bn">প্রীতিভোজ</p>
-            <p className="d">Sunday, 13 December 2026 · 7 PM</p>
-            <p className="bn" style={{ fontSize: 15, color: 'var(--ink)' }}>২৬শে অগ্রহায়ণ · রবিবার সন্ধ্যায়</p>
-            <a className="btn ghost" href={CAL} {...ext} style={{ marginTop: 8 }}>Add to calendar</a>
+            <p className="d">Sunday, 13 December 2026 · 7&nbsp;PM</p>
+            <p className="bn sub">২৬শে অগ্রহায়ণ · রবিবার সন্ধ্যায়</p>
+            <a className="btn ghost" href={CAL} {...ext}>Add to calendar</a>
           </article>
         </section>
 
         <section className="venue rv" data-tilt>
-          <p className="k" style={{ font: '600 10px Inter', letterSpacing: '.16em', color: 'var(--muted)' }}>THE ADDRESS</p>
+          <p className="k">THE ADDRESS</p>
           <div className="map3d">
             <svg viewBox="0 0 320 170" aria-label="Illustrated map of Amantran Complex, Carshed Road">
               <rect width="320" height="170" rx="6" fill="#F3E7CF" />
@@ -224,15 +226,15 @@ export default function Chithi() {
               <circle cy="-26" r="5" fill="#FBF5E6" />
             </svg>
           </div>
-          <p style={{ fontWeight: 600, fontSize: 22 }}>Amantran Complex</p>
-          <p>Carshed Road, Kamrabad, Sonarpur, Kolkata 700150</p>
-          <p className="bn" style={{ fontSize: 15, color: 'var(--muted)' }}>আমন্ত্রণ কমপ্লেক্স, কারশেড রোড, কামরাবাদ, সোনারপুর</p>
+          <p className="name">Amantran Complex</p>
+          <p className="addr">Carshed Road, Kamrabad, Sonarpur, Kolkata 700150</p>
+          <p className="bn">আমন্ত্রণ কমপ্লেক্স, কারশেড রোড, কামরাবাদ, সোনারপুর</p>
           <a className="btn" href={MAPS} {...ext}>Get directions</a>
         </section>
       </main>
       <footer>
         <p className="bn">পত্রদ্বারা নিমন্ত্রণের ত্রুটি মার্জনীয়</p>
-        <p className="bn" style={{ fontSize: 15, color: 'var(--muted)' }}>শ্রী যাদব চন্দ্র রায় মন্ডল ও শ্রীমতী রত্না রায় মন্ডল</p>
+        <p className="bn small">শ্রী যাদব চন্দ্র রায় মন্ডল ও শ্রীমতী রত্না রায় মন্ডল</p>
       </footer>
     </div>
   );

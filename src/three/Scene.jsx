@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { flapTexture, letterTexture, pocketTexture, sealTexture, stampTexture } from './textures.js';
+import { aim, aimOf, startTilt } from './tilt.js';
 
 /* ---------- maths ---------- */
 const DIST = 9;
@@ -51,8 +52,9 @@ function Rig({ reduce }) {
     if (born.current === null) born.current = state.clock.elapsedTime;
     const e = reduce ? 1 : easeOut(clamp01((state.clock.elapsedTime - born.current) / 2.6));
     const lookY = -window.scrollY * (VIS_H / size.height);
-    off.current.x = lerp(off.current.x, reduce ? 0 : state.pointer.x * 0.45, 0.05);
-    off.current.y = lerp(off.current.y, reduce ? 0 : state.pointer.y * 0.3, 0.05);
+    const a = aimOf(state);
+    off.current.x = lerp(off.current.x, reduce ? 0 : a.x * 0.45, 0.05);
+    off.current.y = lerp(off.current.y, reduce ? 0 : a.y * 0.3, 0.05);
     camera.position.set(off.current.x - (1 - e) * 4, lookY + off.current.y + (1 - e) * 3, DIST + (1 - e) * 8);
     camera.lookAt(0, lookY, 0);
     camera.userData.lookY = lookY;
@@ -86,16 +88,20 @@ function Lights() {
 
 /* ---------- helpers that bring props to life ---------- */
 /** Pops its children in with a spin after `delay` seconds, then lets them bob in the air. */
-function Alive({ position, rotation = [0, 0, 0], delay = 0, amp = 0.09, speed = 1, spin = 0, reduce, children }) {
+function Alive({ position, rotation = [0, 0, 0], delay = 0, amp = 0.09, speed = 1, spin = 0, clear = false, open = false, reduce, children }) {
   const ref = useRef();
   const inner = useRef();
   const phase = useMemo(() => Math.random() * 10, []);
   const born = useRef(null);
+  const openedAt = useRef(null);
   useFrame((state, dt) => {
     const t = state.clock.elapsedTime;
     if (born.current === null) born.current = t;
+    if (open && openedAt.current === null) openedAt.current = t;
     const k = reduce ? 1 : clamp01((t - born.current - delay) / 0.9);
-    inner.current.scale.setScalar(Math.max(0.0001, k === 0 ? 0 : easeBack(k)));
+    // `clear` props shrink away when the letter comes out, so it has the stage
+    const gone = clear && openedAt.current !== null ? (reduce ? 1 : easeOut(clamp01((t - openedAt.current - 0.3) / 0.7))) : 0;
+    inner.current.scale.setScalar(Math.max(0.0001, (k === 0 ? 0 : easeBack(k)) * (1 - gone)));
     inner.current.rotation.y = (1 - easeOut(k)) * -Math.PI * 1.5;
     if (spin && !reduce) inner.current.rotation.z += spin * Math.min(dt, 0.05);
     const w = reduce ? 0 : t * speed + phase;
@@ -253,30 +259,6 @@ function Stamp({ tex, w = 0.5 }) {
   );
 }
 
-function Key() {
-  const gold = <meshStandardMaterial color="#C1913A" metalness={0.55} roughness={0.32} />;
-  return (
-    <group>
-      <mesh castShadow>
-        <torusGeometry args={[0.13, 0.04, 12, 32]} />
-        {gold}
-      </mesh>
-      <mesh castShadow position={[0.45, 0, 0]}>
-        <boxGeometry args={[0.62, 0.06, 0.04]} />
-        {gold}
-      </mesh>
-      <mesh position={[0.63, -0.07, 0]}>
-        <boxGeometry args={[0.05, 0.1, 0.04]} />
-        {gold}
-      </mesh>
-      <mesh position={[0.72, -0.06, 0]}>
-        <boxGeometry args={[0.05, 0.08, 0.04]} />
-        {gold}
-      </mesh>
-    </group>
-  );
-}
-
 /** A string of jasmine flowers. */
 function Jasmine({ count = 9 }) {
   const petals = useRef();
@@ -370,7 +352,7 @@ function Envelope({ tex, open, onOpen, reduce }) {
     root.current.rotation.set((1 - ei) * -1.3, (1 - ei) * 0.9, (1 - ei) * 0.4);
 
     // leans toward the pointer
-    const p = state.pointer;
+    const p = aimOf(state);
     tilt.current.rotation.x = lerp(tilt.current.rotation.x, (open ? -0.04 : -0.2) - p.y * 0.12, 0.06);
     tilt.current.rotation.y = lerp(tilt.current.rotation.y, p.x * 0.18, 0.06);
     tilt.current.rotation.z = lerp(tilt.current.rotation.z, open ? 0 : -0.035, 0.06);
@@ -556,19 +538,49 @@ function FallingPetals({ geo, count, reduce }) {
 }
 
 /* ---------- the desk ---------- */
+// Screen positions are fractions of the viewport (x from left, y from top). Phones get their
+// own composition: props sit above and below the envelope, clear of the countdown and the text.
+const PHONE = {
+  envY: 0.04,
+  envW: 0.88,
+  marigolds: [
+    { f: [0.15, 0.2], z: 0.8, px: 76, spin: -0.3, delay: 0.6, clear: true },
+    { f: [0.82, 0.66], z: 1.4, px: 88, spin: 0.25, delay: 0.75 },
+  ],
+  stamps: [{ f: [0.42, 0.14], z: 0.4, px: 52, rot: -0.2, delay: 0.9, clear: true }],
+  jasmine: null,
+  taxiY: 0.8,
+  petals: 22,
+};
+const WIDE = {
+  envY: 0.02,
+  envW: 0.86,
+  marigolds: [
+    { f: [0.1, 0.27], z: 0.8, px: 76, spin: -0.3, delay: 0.6 },
+    { f: [0.84, 0.67], z: 1.6, px: 104, spin: 0.25, delay: 0.75 },
+    { f: [0.9, 0.44], z: 1.3, px: 58, spin: 0.35, delay: 0.9 },
+  ],
+  stamps: [
+    { f: [0.84, 0.3], z: 0.5, px: 72, rot: 0.21, delay: 1.0 },
+    { f: [0.17, 0.14], z: 0.4, px: 56, rot: -0.24, delay: 1.1 },
+  ],
+  jasmine: { f: [0.36, 0.12], z: 0.9, px: 140, delay: 1.2, clear: true },
+  taxiY: 0.79,
+  petals: 36,
+};
+
 function Desk({ open, onOpen, reduce, fontsReady }) {
   const { size } = useThree();
   const aspect = size.width / size.height;
   const visW = VIS_H * aspect;
   const upp = VIS_H / size.height; // world units per CSS pixel at z = 0
-  const narrow = aspect < 0.8;
-  // place a prop by its screen position (fractions of the viewport), corrected for depth
-  const at = (fx, fy, z) => {
+  const L = aspect < 0.8 ? PHONE : WIDE;
+  // place a prop by its screen position, corrected for its depth
+  const at = ([fx, fy], z) => {
     const k = (DIST - z) / DIST;
     return [(fx - 0.5) * visW * k, (0.5 - fy) * VIS_H * k, z];
   };
-  const envScale = Math.min(2.9, visW * 0.86) / 3.2;
-  const envY = VIS_H * 0.02;
+  const envScale = Math.min(2.9, visW * L.envW) / 3.2;
 
   const tex = useMemo(
     () => ({ letter: letterTexture(), pocket: pocketTexture(), flap: flapTexture(), seal: sealTexture(), stamp: stampTexture() }),
@@ -578,55 +590,41 @@ function Desk({ open, onOpen, reduce, fontsReady }) {
   const petal = useMemo(petalGeometry, []);
   useEffect(() => () => petal.dispose(), [petal]);
 
-  const mg = px => (px * upp) / 1.06;
   return (
     <>
       {/* catches the soft shadows of everything floating above the desk */}
       <mesh position={[0, 0, -0.3]} receiveShadow>
         <planeGeometry args={[visW * 2, VIS_H * 2]} />
-        <shadowMaterial opacity={0.12} />
+        <shadowMaterial opacity={0.1} />
       </mesh>
 
-      <group position={[0, envY, 0]} scale={envScale}>
+      <group position={[0, VIS_H * L.envY, 0]} scale={envScale}>
         <Envelope tex={tex} open={open} onOpen={onOpen} reduce={reduce} />
         <group position={[0, 0.3, 0.3]}>
           <Burst active={open} reduce={reduce} geo={petal} />
         </group>
       </group>
 
-      <Alive position={at(0.82, 0.67, 1.6)} delay={0.6} spin={0.25} reduce={reduce}>
-        <Marigold size={mg(100)} />
-      </Alive>
-      <Alive position={at(0.07, 0.26, 0.8)} delay={0.75} spin={-0.3} reduce={reduce}>
-        <Marigold size={mg(70)} />
-      </Alive>
-      <Alive position={at(0.9, 0.47, 1.4)} delay={0.9} spin={0.35} reduce={reduce}>
-        <Marigold size={mg(56)} />
-      </Alive>
-      {!narrow && (
-        <Alive position={at(0.24, 0.52, -0.2)} delay={1.0} spin={0.2} reduce={reduce}>
-          <Marigold size={mg(60)} />
+      {L.marigolds.map((m, i) => (
+        <Alive key={'m' + i} position={at(m.f, m.z)} delay={m.delay} spin={m.spin} clear={m.clear} open={open} reduce={reduce}>
+          <Marigold size={(m.px * upp) / 1.06} />
+        </Alive>
+      ))}
+      {L.stamps.map((st, i) => (
+        <Alive key={'s' + i} position={at(st.f, st.z)} rotation={[0, 0, st.rot]} delay={st.delay} clear={st.clear} open={open} reduce={reduce}>
+          <Stamp tex={tex.stamp} w={st.px * upp} />
+        </Alive>
+      ))}
+      {L.jasmine && (
+        <Alive position={at(L.jasmine.f, L.jasmine.z)} rotation={[0.2, 0, 0.1]} delay={L.jasmine.delay} amp={0.06} clear={L.jasmine.clear} open={open} reduce={reduce}>
+          <group scale={(L.jasmine.px * upp) / 1.2}>
+            <Jasmine />
+          </group>
         </Alive>
       )}
-      <Alive position={at(0.84, 0.29, 0.5)} rotation={[0, 0, 0.21]} delay={1.05} reduce={reduce}>
-        <Stamp tex={tex.stamp} w={74 * upp} />
-      </Alive>
-      <Alive position={at(0.17, 0.14, 0.4)} rotation={[0, 0, -0.24]} delay={1.15} reduce={reduce}>
-        <Stamp tex={tex.stamp} w={58 * upp} />
-      </Alive>
-      <Alive position={at(0.73, 0.82, 1.3)} rotation={[0.3, 0, -0.35]} delay={1.25} speed={0.8} reduce={reduce}>
-        <group scale={(110 * upp) / 0.84}>
-          <Key />
-        </group>
-      </Alive>
-      <Alive position={at(0.39, 0.14, 0.9)} rotation={[0.2, 0, 0.1]} delay={1.35} amp={0.06} reduce={reduce}>
-        <group scale={(140 * upp) / 1.2}>
-          <Jasmine />
-        </group>
-      </Alive>
-      <DrivingTaxi y={at(0.5, 0.79, 0.9)[1]} z={0.9} scale={(150 * upp) / 1.5} visW={visW} reduce={reduce} />
+      <DrivingTaxi y={at([0.5, L.taxiY], 0.9)[1]} z={0.9} scale={(150 * upp) / 1.5} visW={visW} reduce={reduce} />
 
-      <FallingPetals geo={petal} count={narrow ? 40 : 70} reduce={reduce} />
+      <FallingPetals geo={petal} count={L.petals} reduce={reduce} />
     </>
   );
 }
@@ -635,6 +633,7 @@ function Desk({ open, onOpen, reduce, fontsReady }) {
 export default function Scene({ open, onOpen, reduce }) {
   const [ready, setReady] = useState(false);
   const fontsReady = useFontsReady();
+  useEffect(() => (reduce ? undefined : startTilt()), [reduce]);
   return (
     <div className={ready ? 'stage3d ready' : 'stage3d'} aria-hidden="true">
       <Canvas
@@ -642,7 +641,7 @@ export default function Scene({ open, onOpen, reduce }) {
         eventPrefix="client"
         shadows
         flat
-        dpr={[1, 1.75]}
+        dpr={[1, aim.touch ? 1.5 : 1.75]}
         camera={{ fov: FOV, position: [0, 0, DIST + 8], near: 0.1, far: 80 }}
         gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
         onCreated={() => setReady(true)}
